@@ -1,0 +1,78 @@
+name: multi-env-deploy
+variables:
+  app_name: taskpilot-app
+  version: "2.0.0"
+  dev_host: dev.example.com
+  staging_host: staging.example.com
+  prod_host: prod.example.com
+  deploy_dir: /tmp/deployments
+
+on_error: continue
+max_parallel: 3
+
+steps:
+  - name: init
+    command: mkdir -p {{deploy_dir}}/{dev,staging,prod}
+    timeout: 30
+
+  - name: build-dev
+    command: echo "Building for development..." && echo "dev-{{app_name}}-{{version}}" > {{deploy_dir}}/dev/artifact.txt
+    depends_on: [init]
+    parallel: true
+    env:
+      NODE_ENV: development
+
+  - name: build-staging
+    command: echo "Building for staging..." && echo "staging-{{app_name}}-{{version}}" > {{deploy_dir}}/staging/artifact.txt
+    depends_on: [init]
+    parallel: true
+    env:
+      NODE_ENV: staging
+
+  - name: build-prod
+    command: echo "Building for production..." && echo "prod-{{app_name}}-{{version}}" > {{deploy_dir}}/prod/artifact.txt
+    depends_on: [init]
+    parallel: true
+    env:
+      NODE_ENV: production
+
+  - name: test-dev
+    command: echo "Testing dev build on {{dev_host}}..." && echo "Dev tests passed"
+    depends_on: [build-dev]
+    parallel: true
+
+  - name: test-staging
+    command: echo "Testing staging build on {{staging_host}}..." && echo "Staging tests passed"
+    depends_on: [build-staging]
+    parallel: true
+
+  - name: security-scan
+    command: echo "Running security scan on production build..." && echo "No vulnerabilities found"
+    depends_on: [build-prod]
+    timeout: 180
+
+  - name: deploy-dev
+    command: echo "Deploying to {{dev_host}}..."
+    depends_on: [test-dev]
+    env:
+      TARGET_HOST: "{{dev_host}}"
+
+  - name: deploy-staging
+    command: echo "Deploying to {{staging_host}}..."
+    depends_on: [test-staging]
+    env:
+      TARGET_HOST: "{{staging_host}}"
+
+  - name: deploy-prod
+    command: echo "Deploying to {{prod_host}}..."
+    depends_on: [security-scan]
+    env:
+      TARGET_HOST: "{{prod_host}}"
+
+  - name: verify-all
+    command: echo "Verifying all deployments..." && echo "All environments verified successfully"
+    depends_on: [deploy-dev, deploy-staging, deploy-prod]
+
+  - name: notify-team
+    command: echo "Deployment complete: {{app_name}} v{{version}} deployed to all environments"
+    depends_on: [verify-all]

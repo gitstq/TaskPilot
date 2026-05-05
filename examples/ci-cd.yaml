@@ -1,0 +1,70 @@
+name: ci-cd-pipeline
+variables:
+  project_dir: /tmp/ci-cd-demo
+  build_env: production
+  app_name: my-app
+  version: "1.0.0"
+
+on_error: continue
+max_parallel: 4
+
+steps:
+  - name: init
+    command: mkdir -p {{project_dir}}/src {{project_dir}}/build {{project_dir}}/test-reports
+    timeout: 30
+
+  - name: lint
+    command: echo "Running linter on {{app_name}} v{{version}}..."
+    depends_on: [init]
+    parallel: true
+
+  - name: type-check
+    command: echo "Running type checker..."
+    depends_on: [init]
+    parallel: true
+
+  - name: unit-test
+    command: echo "Running unit tests..." && sleep 1 && echo "15 tests passed, 0 failed"
+    depends_on: [init]
+    parallel: true
+    output_var: test_result
+    timeout: 120
+
+  - name: build
+    command: echo "Building {{app_name}} v{{version}} for {{build_env}}..." && echo "Build complete at {{project_dir}}/build/"
+    depends_on: [lint, type-check, unit-test]
+    condition: "{{test_result}}" != ""
+    output_var: build_result
+    timeout: 300
+
+  - name: integration-test
+    command: echo "Running integration tests..." && sleep 1 && echo "All integration tests passed"
+    depends_on: [build]
+    timeout: 180
+
+  - name: package
+    command: echo "Packaging {{app_name}}-{{version}}-{{build_env}}.tar.gz"
+    depends_on: [integration-test]
+
+  - name: deploy-staging
+    command: echo "Deploying to staging environment..."
+    depends_on: [package]
+    env:
+      DEPLOY_TARGET: staging
+      DEPLOY_USER: deployer
+
+  - name: smoke-test
+    command: echo "Running smoke tests on staging..."
+    depends_on: [deploy-staging]
+    timeout: 60
+
+  - name: deploy-production
+    command: echo "Deploying {{app_name}} v{{version}} to production!"
+    depends_on: [smoke-test]
+    env:
+      DEPLOY_TARGET: production
+      DEPLOY_USER: deployer
+
+  - name: notify
+    command: echo "Deployment complete! {{app_name}} v{{version}} is live."
+    depends_on: [deploy-production]

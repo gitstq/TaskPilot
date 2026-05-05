@@ -1,0 +1,52 @@
+name: data-pipeline
+variables:
+  data_dir: /tmp/data-pipeline
+  source_url: https://example.com/data
+  output_format: csv
+  batch_size: "1000"
+
+on_error: continue
+max_parallel: 3
+
+steps:
+  - name: prepare
+    command: mkdir -p {{data_dir}}/raw {{data_dir}}/processed {{data_dir}}/output
+    timeout: 30
+
+  - name: extract-data
+    command: echo "Extracting data from {{source_url}}..." && echo "id,name,value" > {{data_dir}}/raw/data.csv && echo "1,alice,100" >> {{data_dir}}/raw/data.csv && echo "2,bob,200" >> {{data_dir}}/raw/data.csv && echo "3,charlie,300" >> {{data_dir}}/raw/data.csv
+    depends_on: [prepare]
+    timeout: 120
+    output_var: extract_status
+    retry: 3
+
+  - name: validate-schema
+    command: echo "Validating data schema..." && echo "Schema validation passed: 3 rows, 3 columns"
+    depends_on: [extract-data]
+    condition: "{{extract_status}}" != ""
+
+  - name: clean-data
+    command: echo "Cleaning data: removing duplicates, handling missing values..."
+    depends_on: [validate-schema]
+
+  - name: transform-data
+    command: echo "Transforming data to {{output_format}} format (batch_size={{batch_size}})..."
+    depends_on: [clean-data]
+    output_var: transform_result
+
+  - name: aggregate-stats
+    command: echo "Computing aggregations..." && echo "Total records: 3, Sum: 600, Avg: 200"
+    depends_on: [clean-data]
+    parallel: true
+
+  - name: generate-report
+    command: echo "Generating summary report..." && echo "Report saved to {{data_dir}}/output/report.txt"
+    depends_on: [aggregate-stats, transform-data]
+
+  - name: load-output
+    command: echo "Loading processed data to output directory..."
+    depends_on: [generate-report]
+
+  - name: cleanup-temp
+    command: echo "Cleaning up temporary files..."
+    depends_on: [load-output]

@@ -1,0 +1,29 @@
+name: basic-pipeline
+variables:
+  work_dir: /tmp/taskpilot-demo
+  greeting: Hello from TaskPilot
+
+on_error: stop
+max_parallel: 2
+
+steps:
+  - name: setup
+    command: mkdir -p {{work_dir}}
+    timeout: 30
+
+  - name: greet
+    command: echo "{{greeting}}"
+    depends_on: [setup]
+
+  - name: create-file
+    command: echo "TaskPilot demo file" > {{work_dir}}/demo.txt
+    depends_on: [setup]
+
+  - name: read-file
+    command: cat {{work_dir}}/demo.txt
+    depends_on: [create-file]
+    output_var: file_content
+
+  - name: cleanup
+    command: rm -rf {{work_dir}}
+    depends_on: [read-file]
